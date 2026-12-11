@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Python Chat</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: #e5ddd5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        .chat-container {
+            width: 100%;
+            max-width: 480px;
+            height: 85vh;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .chat-header {
+            background: #075e54;
+            color: white;
+            padding: 16px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .chat-header h2 {
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .status {
+            font-size: 0.8rem;
+            color: #a8e6cf;
+        }
+
+        .status.disconnected {
+            color: #ff8b94;
+        }
+
+        #chat {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background-color: #efeae2;
+        }
+
+        .message {
+            max-width: 75%;
+            padding: 10px 14px;
+            border-radius: 14px;
+            font-size: 0.95rem;
+            line-height: 1.4;
+            word-wrap: break-word;
+            position: relative;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Your messages on the right */
+        .message.sent {
+            align-self: flex-end;
+            background-color: #dcf8c6;
+            color: #111b21;
+            border-bottom-right-radius: 2px;
+        }
+
+        /* Incoming messages on the left */
+        .message.received {
+            align-self: flex-start;
+            background-color: #ffffff;
+            color: #111b21;
+            border-bottom-left-radius: 2px;
+        }
+
+        .timestamp {
+            display: block;
+            font-size: 0.68rem;
+            color: #667781;
+            text-align: right;
+            margin-top: 4px;
+        }
+
+        .input-area {
+            display: flex;
+            padding: 12px;
+            background: #f0f2f5;
+            gap: 10px;
+        }
+
+        #message {
+            flex: 1;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 24px;
+            font-size: 0.95rem;
+            outline: none;
+            background: #ffffff;
+        }
+
+        button {
+            background: #075e54;
+            color: white;
+            border: none;
+            padding: 0 20px;
+            border-radius: 24px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: #128c7e;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="chat-container">
+        <div class="chat-header">
+            <h2>Python WebSocket Chat</h2>
+            <span id="status" class="status disconnected">Connecting...</span>
+        </div>
+
+        <div id="chat"></div>
+
+        <div class="input-area">
+            <input id="message" type="text" placeholder="Type a message..." autocomplete="off">
+            <button onclick="sendMessage()">Send</button>
+        </div>
+    </div>
+
+    <script>
+        const socket = new WebSocket("ws://127.0.0.1:8000/");
+        const chat = document.getElementById("chat");
+        const input = document.getElementById("message");
+        const statusEl = document.getElementById("status");
+
+        // Track messages you sent so if your backend broadcasts back to everyone,
+        // you don't render your own message a second time on the left.
+        const pendingSentMessages = [];
+
+        socket.onopen = function() {
+            statusEl.textContent = "Online";
+            statusEl.classList.remove("disconnected");
+        };
+
+        socket.onmessage = function(event) {
+            const incomingText = event.data;
+
+            // Check if this is an echo of a message we just sent
+            const echoIndex = pendingSentMessages.indexOf(incomingText);
+            if (echoIndex !== -1) {
+                pendingSentMessages.splice(echoIndex, 1);
+                return;
+            }
+
+            appendMessage(incomingText, "received");
+        };
+
+        socket.onclose = function() {
+            statusEl.textContent = "Disconnected";
+            statusEl.classList.add("disconnected");
+        };
+
+        function sendMessage() {
+            const text = input.value.trim();
+            if (!text || socket.readyState !== WebSocket.OPEN) return;
+
+            // Render immediately on the right side
+            appendMessage(text, "sent");
+            pendingSentMessages.push(text);
+
+            socket.send(text);
+            input.value = "";
+            input.focus();
+        }
+
+        function appendMessage(text, type) {
+            const msgDiv = document.createElement("div");
+            msgDiv.classList.add("message", type);
+
+            // Use textContent instead of innerHTML to prevent XSS injection
+            const textNode = document.createTextNode(text);
+            msgDiv.appendChild(textNode);
+
+            const timeSpan = document.createElement("span");
+            timeSpan.classList.add("timestamp");
+            timeSpan.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            msgDiv.appendChild(timeSpan);
+
+            chat.appendChild(msgDiv);
+            chat.scrollTop = chat.scrollHeight; // Auto-scroll to latest message
+        }
+
+        // Send message when pressing Enter
+        input.addEventListener("keydown", function(event) {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                sendMessage();
+            }
+        });
+    </script>
+
+</body>
+</html>
